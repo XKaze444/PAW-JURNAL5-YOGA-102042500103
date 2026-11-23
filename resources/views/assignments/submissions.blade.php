@@ -10,11 +10,13 @@
 </div>
 
 @php
-    $gradedSubmissions = $submissions->whereNotNull('nilai');
+    $enrolledSubmissions = $submissions->whereIn('user_id', $students->pluck('id'));
+    $totalStudents = $students->count();
+    $submittedCount = $enrolledSubmissions->count();
+    $gradedSubmissions = $enrolledSubmissions->whereNotNull('nilai');
     $averageScore = $gradedSubmissions->count() > 0 ? round($gradedSubmissions->avg('nilai'), 1) : null;
 @endphp
 
-<!-- Header Penugasan -->
 <div class="card" style="margin-bottom: 1.5rem;">
     <div class="card-header" style="flex-wrap: wrap; gap: 1rem;">
         <div>
@@ -35,7 +37,9 @@
 
         <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
             
-            {{-- TODO 7b: Tambahkan tombol Export CSV yang mengarah ke route('assignments.export-csv', $assignment) --}}
+            <a href="{{ route('assignments.export-csv', $assignment) }}" class="btn btn-primary btn-sm">
+                Export CSV
+            </a>
 
             <a href="{{ route('assignments.edit', $assignment->id) }}" class="btn btn-secondary btn-sm">
                 Edit Tugas
@@ -49,10 +53,35 @@
     </div>
 </div>
 
-<!-- Statistik Pengumpulan & Nilai -->
-{{-- TODO 7a: Tampilkan kartu ringkasan Total Mahasiswa, Jumlah Mengumpulkan, dan Rata-rata Nilai --}}
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-body" style="padding: 1.125rem 1.25rem;">
+            <div style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">Total Mahasiswa</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: var(--text-main); line-height: 1.3;">{{ $totalStudents }}</div>
+        </div>
+    </div>
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-body" style="padding: 1.125rem 1.25rem;">
+            <div style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">Sudah Mengumpulkan</div>
+            <div style="font-size: 1.75rem; font-weight: 700; color: #059669; line-height: 1.3;">
+                {{ $submittedCount }}<span style="font-size: 0.9rem; font-weight: 500; color: var(--text-muted);"> / {{ $totalStudents }}</span>
+            </div>
+        </div>
+    </div>
+    <div class="card" style="margin-bottom: 0;">
+        <div class="card-body" style="padding: 1.125rem 1.25rem;">
+            <div style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">Rata-rata Nilai</div>
+            @if($averageScore !== null)
+                <div style="font-size: 1.75rem; font-weight: 700; color: {{ $averageScore >= 70 ? '#059669' : '#d97706' }}; line-height: 1.3;">{{ $averageScore }}</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">dari {{ $gradedSubmissions->count() }} tugas yang sudah dinilai</div>
+            @else
+                <div style="font-size: 1.75rem; font-weight: 700; color: var(--text-muted); line-height: 1.3;">-</div>
+                <div style="font-size: 0.75rem; color: var(--text-muted);">Belum ada tugas yang dinilai</div>
+            @endif
+        </div>
+    </div>
+</div>
 
-<!-- Daftar Pengumpulan Mahasiswa -->
 <div class="card">
     <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
         <div>
@@ -129,8 +158,47 @@
                                 </td>
                                 <td>
                                     @if($sub)
-                                        {{-- TODO 7c: Tambahkan form PATCH untuk input nilai (0-100) dan catatan_dosen pada setiap mahasiswa yang sudah mengumpulkan --}}
-                                        <span style="font-size: 0.8rem; color: var(--text-muted);">Form penilaian belum diimplementasikan</span>
+                                        @php
+                                            $bag = 'grade_' . $sub->id;
+                                            $hasError = $errors->hasBag($bag);
+                                            $nilaiValue = $hasError ? old('nilai') : $sub->nilai;
+                                            $catatanValue = $hasError ? old('catatan_dosen') : $sub->catatan_dosen;
+                                        @endphp
+                                        <form action="{{ route('submissions.grade', $sub->id) }}" method="POST" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                                            @csrf
+                                            @method('PATCH')
+
+                                            <div style="display: flex; gap: 0.5rem; align-items: center;">
+                                                <input
+                                                    type="number"
+                                                    name="nilai"
+                                                    min="0"
+                                                    max="100"
+                                                    step="1"
+                                                    required
+                                                    class="form-control {{ $errors->getBag($bag)->has('nilai') ? 'is-invalid' : '' }}"
+                                                    style="width: 90px;"
+                                                    placeholder="0-100"
+                                                    value="{{ $nilaiValue }}"
+                                                    aria-label="Nilai untuk {{ $student->name }}"
+                                                >
+                                                <button type="submit" class="btn btn-primary btn-sm">Simpan</button>
+                                            </div>
+
+                                            <input
+                                                type="text"
+                                                name="catatan_dosen"
+                                                maxlength="1000"
+                                                class="form-control {{ $errors->getBag($bag)->has('catatan_dosen') ? 'is-invalid' : '' }}"
+                                                placeholder="Catatan dosen (opsional)"
+                                                value="{{ $catatanValue }}"
+                                                aria-label="Catatan dosen untuk {{ $student->name }}"
+                                            >
+
+                                            @foreach($errors->getBag($bag)->all() as $message)
+                                                <div style="font-size: 0.75rem; color: #dc2626;">{{ $message }}</div>
+                                            @endforeach
+                                        </form>
                                     @else
                                         <span style="font-size: 0.8rem; color: var(--text-muted);">&mdash;</span>
                                     @endif
